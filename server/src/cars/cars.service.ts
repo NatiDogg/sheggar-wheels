@@ -434,6 +434,8 @@ async deleteCar(carId: string, ownerId: string) {
 
 
  async updateCarStatus(carId: string, status: CarStatus) {
+
+    
   try {
     const updatedCar = await this.prisma.car.update({
       where: {
