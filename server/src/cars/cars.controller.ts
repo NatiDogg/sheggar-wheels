@@ -85,8 +85,10 @@ export class CarsController {
          return await this.carsService.updateCarStatus(id, updateCarStatus.status)
        }
 
-       @Delete('')
-       async deleteCar(){
-
+       @Roles(Role.USER)
+       @UseGuards(JwtAuthGuard,RolesGuard)
+       @Delete('delete/:id')
+       async deleteCar(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user:Omit<User, 'password'>){
+          return await this.carsService.deleteCar(id, user.id)
        }
 }
