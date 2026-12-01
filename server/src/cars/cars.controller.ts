@@ -10,6 +10,7 @@ import { CurrentUser } from 'src/auth/decorators/currentUserDecorator';
 import { User } from 'prisma/generated/prisma/client';
 import { UpdateCarDto } from './dto/updateCarDto';
 import { QueryCarDto } from './dto/queryCarDto';
+import { UpdateCarStatusDto } from './dto/updateCarStatusDto';
 
 
 const MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024; 
@@ -77,13 +78,17 @@ export class CarsController {
        }
 
 
-       @Patch('')
-       async updateCarStatus(){
-
+       @Roles(Role.ADMIN)
+       @UseGuards(JwtAuthGuard,RolesGuard)
+       @Patch(':id/status')
+       async updateCarStatus(@Param('id', ParseUUIDPipe) id: string, @Body() updateCarStatus:UpdateCarStatusDto){
+         return await this.carsService.updateCarStatus(id, updateCarStatus.status)
        }
 
-       @Delete('')
-       async deleteCar(){
-
+       @Roles(Role.USER)
+       @UseGuards(JwtAuthGuard,RolesGuard)
+       @Delete('delete/:id')
+       async deleteCar(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user:Omit<User, 'password'>){
+          return await this.carsService.deleteCar(id, user.id)
        }
 }
