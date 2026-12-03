@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateBookingDto } from './dtos/createBookingDto';
 
@@ -35,13 +35,13 @@ export class BookingsService {
         throw new ForbiddenException(  'You cannot book your own car.', );
      }
 
-     //Existing: December 5–10. Requested: December 7–12.
+   
      const hasActiveBookings = car.bookings.find((booking)=>{
-            return booking.startDate <= bookingDetails.endDate && booking.endDate >= bookingDetails.startDate
+             return bookingDetails.startDate < booking.endDate && bookingDetails.endDate > booking.startDate
      })
 
      if(!hasActiveBookings){
-        
+        throw new ConflictException('This car is already booked for the selected Date slot. Please choose a different Date.')
      }
       
 
