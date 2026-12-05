@@ -40,8 +40,16 @@ export class BookingsService {
              return bookingDetails.startDate < booking.endDate && bookingDetails.endDate > booking.startDate
      })
 
-     if(!hasActiveBookings){
-        throw new ConflictException('This car is already booked for the selected Date slot. Please choose a different Date.')
+     if(hasActiveBookings){
+        throw new ConflictException('This car is already booked for the selected dates. Please choose a different date range.')
+     }
+
+     try {
+      
+       
+       
+     } catch (error) {
+       
      }
       
 
