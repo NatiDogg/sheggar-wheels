@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateBookingDto } from './dtos/createBookingDto';
-import { Prisma } from 'prisma/generated/prisma/client';
+import { BookingStatus, Prisma } from 'prisma/generated/prisma/client';
 
 @Injectable()
 export class BookingsService {
@@ -103,7 +103,13 @@ async createBooking(
         },
       );
 
-      return newlyCreatedBooking;
+      //emit event that lets the owner that a car has been requsted for a booking
+
+      return {
+           success: true,
+           message: 'Booking Requested Successfully!',
+           data: newlyCreatedBooking
+      };
 
     } catch (error) {
       if (
@@ -136,7 +142,12 @@ async createBooking(
   async updateBooking() {}
 
   // OWNER: Approve or reject a booking request
-  async reviewBookingRequest() {}
+  async reviewBookingRequest(carId: string) {
+
+    
+
+      
+  }
 
   // RENTER: Cancel a PENDING or APPROVED booking
   async cancelBooking() {}
