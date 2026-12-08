@@ -8,6 +8,7 @@ import {
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateBookingDto } from './dtos/createBookingDto';
 import { BookingStatus, Prisma } from 'prisma/generated/prisma/client';
+import { ReviewBookingRequestDto } from './dtos/reviewBookingRequestDto';
 
 @Injectable()
 export class BookingsService {
@@ -142,12 +143,51 @@ async createBooking(
   async updateBooking() {}
 
   // OWNER: Approve or reject a booking request
-  async reviewBookingRequest(carId: string) {
 
-    
+async reviewBookingRequest(
+  bookingId: string,
+  statusDto: ReviewBookingRequestDto,
+  ownerId: string,
+) {
+  try {
+    const expirationTime = new Date(
+      Date.now() - 48 * 60 * 60 * 1000,
+    );
 
-      
+    const reviewedBooking = await this.prisma.booking.update({
+      where: {
+        id: bookingId,
+        status: 'PENDING',
+        createdAt: {
+          gt: expirationTime,
+        },
+        car: {
+          ownerId: ownerId,
+        },
+      },
+      data: {
+        status: statusDto.status,
+      },
+    });
+
+    return {
+      success: true,
+      message: `Booking ${statusDto.status.toLowerCase()} successfully!`,
+      data: reviewedBooking,
+    };
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2025'
+    ) {
+      throw new NotFoundException(
+        'Booking not found, already reviewed, or the request has expired.',
+      );
+    }
+
+    throw error;
   }
+}
 
   // RENTER: Cancel a PENDING or APPROVED booking
   async cancelBooking() {}
