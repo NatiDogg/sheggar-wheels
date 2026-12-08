@@ -1,59 +1,129 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateBookingDto } from './dtos/createBookingDto';
+import { Prisma } from 'prisma/generated/prisma/client';
 
 @Injectable()
 export class BookingsService {
-
   constructor(private prisma: PrismaService) {}
 
   // RENTER: Create a booking request
-  async createBooking(bookingDetails:CreateBookingDto, carId: string, renterId: string) {
 
-    if (bookingDetails.startDate >= bookingDetails.endDate) {
-        throw new BadRequestException(
-          'Booking start Date must be strictly before the end time.',
-        );
-      }
-       if (bookingDetails.startDate < new Date()) {
-        throw new BadRequestException(
-          'Cannot create a booking for a time in the past.',
-        );
-      }
-   
-     const car = await this.prisma.car.findFirst({where:{
-         id: carId,
-         deletedAt: null,
-         status: 'APPROVED'
-     },include:{bookings: {where:{status: {in: ['PENDING','APPROVED', 'IN_PROGRESS']}}}}})
-
-     if(!car){
-        throw new NotFoundException('Car Not Found!')
-     }
-
-     if(car.ownerId === renterId){
-        throw new ForbiddenException(  'You cannot book your own car.', );
-     }
-
-   
-     const hasActiveBookings = car.bookings.find((booking)=>{
-             return bookingDetails.startDate < booking.endDate && bookingDetails.endDate > booking.startDate
-     })
-
-     if(hasActiveBookings){
-        throw new ConflictException('This car is already booked for the selected dates. Please choose a different date range.')
-     }
-
-     try {
-      
-       
-       
-     } catch (error) {
-       
-     }
-      
-
+async createBooking(
+  bookingDetails: CreateBookingDto,
+  carId: string,
+  renterId: string,
+) {
+  if (bookingDetails.startDate >= bookingDetails.endDate) {
+    throw new BadRequestException(
+      'The booking start date must be earlier than the end date.',
+    );
   }
+
+  if (bookingDetails.startDate < new Date()) {
+    throw new BadRequestException(
+      'You cannot book a car for a date or time in the past.',
+    );
+  }
+
+  const maxRetries = 3;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const newlyCreatedBooking = await this.prisma.$transaction(
+        async (tx) => {
+          const car = await tx.car.findFirst({
+            where: {
+              id: carId,
+              deletedAt: null,
+              status: 'APPROVED',
+            },
+            include: {
+              bookings: {
+                where: {
+                  status: {
+                    in: ['PENDING', 'APPROVED', 'IN_PROGRESS'],
+                  },
+                },
+              },
+            },
+          });
+
+          if (!car) {
+            throw new NotFoundException('Car not found.');
+          }
+
+          if (car.ownerId === renterId) {
+            throw new ForbiddenException(
+              'You cannot book your own car.',
+            );
+          }
+
+          const hasActiveBookings = car.bookings.some((booking) => {
+            return (
+              bookingDetails.startDate < booking.endDate &&
+              bookingDetails.endDate > booking.startDate
+            );
+          });
+
+          if (hasActiveBookings) {
+            throw new ConflictException(
+              'This car is already booked for the selected dates. Please choose a different date range.',
+            );
+          }
+
+          const MS_PER_DAY = 1000 * 60 * 60 * 24;
+
+          const days = Math.ceil(
+            (bookingDetails.endDate.getTime() -
+              bookingDetails.startDate.getTime()) /
+              MS_PER_DAY,
+          );
+
+          const totalPrice = car.price.mul(days);
+
+          return tx.booking.create({
+            data: {
+              startDate: bookingDetails.startDate,
+              endDate: bookingDetails.endDate,
+              carId: car.id,
+              renterId,
+              totalPrice,
+            },
+          });
+        },
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        },
+      );
+
+      return newlyCreatedBooking;
+
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2034'
+      ) {
+        if (attempt < maxRetries) {
+          continue;
+        }
+
+        throw new ConflictException(
+          'We could not confirm the car availability due to another booking request. Please try again.',
+        );
+      }
+
+      throw error;
+    }
+  }
+}
+
 
   // RENTER / OWNER: Get a specific booking
   async getBooking() {}
@@ -73,7 +143,4 @@ export class BookingsService {
 
   // SYSTEM: Handle automatic booking status transitions
   async updateBookingStatus() {}
-
-  
-
 }
