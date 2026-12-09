@@ -163,7 +163,9 @@ async createBooking(
 }
 
   // RENTER / OWNER: Get bookings with filtering and pagination
-  async getBookings() {}
+  async getBookings() {
+    
+  }
 
   // RENTER: Update booking details
   // If already APPROVED, require owner approval again
