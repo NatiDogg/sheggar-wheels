@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateBookingDto } from './dtos/createBookingDto';
-import { BookingStatus, Prisma } from 'prisma/generated/prisma/client';
+import { BookingStatus, Prisma, Role } from 'prisma/generated/prisma/client';
 import { ReviewBookingRequestDto } from './dtos/reviewBookingRequestDto';
 
 @Injectable()
@@ -133,10 +133,39 @@ async createBooking(
 
 
   // RENTER / OWNER: Get a specific booking
-  async getBooking() {}
+  async getBooking(bookingId: string, user: { id: string; role: Role }) {
+  try {
+    const whereCondition: Prisma.BookingWhereInput =
+      user.role === Role.ADMIN
+        ? { id: bookingId }
+        : {
+            id: bookingId,
+            OR: [{ renterId: user.id }, { car: { ownerId: user.id } }],
+          };
+
+    const booking = await this.prisma.booking.findFirst({
+      where: whereCondition,
+    });
+
+    if (!booking) {
+      throw new NotFoundException('Booking is not found');
+    }
+
+    return {
+      success: true,
+      message: 'Booking retrieved successfully',
+      data: booking,
+    };
+  } catch (error) {
+    
+    throw error;
+  }
+}
 
   // RENTER / OWNER: Get bookings with filtering and pagination
-  async getBookings() {}
+  async getBookings() {
+    
+  }
 
   // RENTER: Update booking details
   // If already APPROVED, require owner approval again
