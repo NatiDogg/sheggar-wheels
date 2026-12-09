@@ -38,15 +38,13 @@ export class QueryBookingDto extends PaginationQueryDto {
   })
   status?: BookingStatus;
 
- 
-
   @ApiPropertyOptional({
     description: 'Earliest rental start date (ISO 8601)',
     example: '2026-12-01T00:00:00.000Z',
   })
   @IsOptional()
   @IsDateString({}, { message: 'startDateFrom must be a valid date' })
-  startDateFrom?: string;
+  DateFrom?: string;
 
   @ApiPropertyOptional({
     description: 'Latest rental start date (ISO 8601)',
@@ -54,23 +52,8 @@ export class QueryBookingDto extends PaginationQueryDto {
   })
   @IsOptional()
   @IsDateString({}, { message: 'startDateTo must be a valid date' })
-  startDateTo?: string;
+  DateTo?: string;
 
-  @ApiPropertyOptional({
-    description: 'Earliest rental end date (ISO 8601)',
-    example: '2026-12-01T00:00:00.000Z',
-  })
-  @IsOptional()
-  @IsDateString({}, { message: 'endDateFrom must be a valid date' })
-  endDateFrom?: string;
-
-  @ApiPropertyOptional({
-    description: 'Latest rental end date (ISO 8601)',
-    example: '2026-12-31T23:59:59.999Z',
-  })
-  @IsOptional()
-  @IsDateString({}, { message: 'endDateTo must be a valid date' })
-  endDateTo?: string;
-
+ 
  
 }

@@ -9,6 +9,11 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateBookingDto } from './dtos/createBookingDto';
 import { BookingStatus, Prisma, Role } from 'prisma/generated/prisma/client';
 import { ReviewBookingRequestDto } from './dtos/reviewBookingRequestDto';
+import { QueryBookingDto } from './dtos/queryBookingDto';
+import { PaginationQueryDto } from 'src/common/pagination/dto/paginationQueryDto';
+
+
+type BookingFilters = Omit<QueryBookingDto, keyof PaginationQueryDto>;
 
 @Injectable()
 export class BookingsService {
@@ -163,8 +168,33 @@ async createBooking(
 }
 
   // RENTER / OWNER: Get bookings with filtering and pagination
-  async getBookings() {
+  async getBookings(query:BookingFilters,pagination:PaginationQueryDto, user:{id: string, role:Role}) {
+
+
+    const {search,status} = query
+     
+     const {limit= 10,page=1} = pagination
+
+      const skip = (page - 1) * limit;
+
+      const queryCondition: Prisma.BookingWhereInput = {
+      ...(search && {
+        OR: [
+          { car:{make: { contains: search, mode: 'insensitive' as const }} },
+          { car:{model: { contains: search, mode: 'insensitive' as const }} },
+          { car:{description: { contains: search, mode: 'insensitive' as const }} },
+        ],
+      }),
+      ...(status && {
+          status: status
+      }),
+      
+      
+    };
+
     
+      
+
   }
 
   // RENTER: Update booking details
