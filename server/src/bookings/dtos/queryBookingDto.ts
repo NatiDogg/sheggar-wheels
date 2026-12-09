@@ -1,13 +1,15 @@
-
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
-  IsDateString,
+  IsDate,
   IsEnum,
   IsOptional,
   IsString,
-  IsUUID,
   MaxLength,
+  Validate,
+  ValidatorConstraint,
+  ValidatorConstraintInterface,
+  ValidationArguments,
 } from 'class-validator';
 import { BookingStatus } from 'prisma/generated/prisma/enums';
 import { PaginationQueryDto } from 'src/common/pagination/dto/paginationQueryDto';
@@ -15,16 +17,54 @@ import { PaginationQueryDto } from 'src/common/pagination/dto/paginationQueryDto
 const trimString = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
+const parseDate = (value: unknown, endOfDay = false) => {
+  if (typeof value !== 'string') return value;
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+
+  if (
+    Number.isNaN(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== value
+  ) {
+    return value;
+  }
+
+  if (endOfDay) {
+    date.setUTCHours(23, 59, 59, 999);
+  }
+
+  return date;
+};
+
+@ValidatorConstraint({ name: 'IsValidDateRange', async: false })
+class IsValidDateRange implements ValidatorConstraintInterface {
+  validate(dateTo: unknown, args: ValidationArguments) {
+    const dateFrom = (args.object as QueryBookingDto).dateFrom;
+
+    if (!(dateFrom instanceof Date) || !(dateTo instanceof Date)) {
+      return true;
+    }
+
+    return dateFrom.getTime() <= dateTo.getTime();
+  }
+
+  defaultMessage() {
+    return 'dateFrom must be earlier than or equal to dateTo';
+  }
+}
+
 export class QueryBookingDto extends PaginationQueryDto {
   @ApiPropertyOptional({
-    description: 'Search bookings by car make or model',
+    description: 'Search bookings by car make, model, or description',
     example: 'Toyota',
     maxLength: 100,
   })
   @IsOptional()
   @Transform(trimString)
-  @IsString({ message: 'Search query must be a string' })
-  @MaxLength(100, { message: 'Search query must not exceed 100 characters' })
+  @IsString()
+  @MaxLength(100)
   search?: string;
 
   @ApiPropertyOptional({
@@ -33,44 +73,28 @@ export class QueryBookingDto extends PaginationQueryDto {
     example: BookingStatus.PENDING,
   })
   @IsOptional()
-  @IsEnum(BookingStatus, {
-    message: 'Invalid booking status',
-  })
+  @IsEnum(BookingStatus)
   status?: BookingStatus;
 
- 
-
   @ApiPropertyOptional({
-    description: 'Earliest rental start date (ISO 8601)',
-    example: '2026-12-01T00:00:00.000Z',
+    description: 'Beginning of the date range (inclusive)',
+    example: '2026-12-10',
+    type: String,
   })
   @IsOptional()
-  @IsDateString({}, { message: 'startDateFrom must be a valid date' })
-  startDateFrom?: string;
+  @Transform(({ value }) => parseDate(value))
+  @IsDate({ message: 'dateFrom must be a valid YYYY-MM-DD date' })
+  dateFrom?: Date;
 
   @ApiPropertyOptional({
-    description: 'Latest rental start date (ISO 8601)',
-    example: '2026-12-31T23:59:59.999Z',
+    description: 'End of the date range (inclusive)',
+    example: '2026-12-20',
+    type: String,
   })
   @IsOptional()
-  @IsDateString({}, { message: 'startDateTo must be a valid date' })
-  startDateTo?: string;
-
-  @ApiPropertyOptional({
-    description: 'Earliest rental end date (ISO 8601)',
-    example: '2026-12-01T00:00:00.000Z',
-  })
-  @IsOptional()
-  @IsDateString({}, { message: 'endDateFrom must be a valid date' })
-  endDateFrom?: string;
-
-  @ApiPropertyOptional({
-    description: 'Latest rental end date (ISO 8601)',
-    example: '2026-12-31T23:59:59.999Z',
-  })
-  @IsOptional()
-  @IsDateString({}, { message: 'endDateTo must be a valid date' })
-  endDateTo?: string;
-
- 
+  @Transform(({ value }) => parseDate(value, true))
+  @IsDate({ message: 'dateTo must be a valid YYYY-MM-DD date' })
+  @Validate(IsValidDateRange)
+  dateTo?: Date;
 }
+
