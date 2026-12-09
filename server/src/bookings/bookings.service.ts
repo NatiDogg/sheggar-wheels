@@ -7,11 +7,11 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateBookingDto } from './dtos/createBookingDto';
-import { BookingStatus, Prisma, Role } from 'prisma/generated/prisma/client';
+import { Booking, BookingStatus, Prisma, Role } from 'prisma/generated/prisma/client';
 import { ReviewBookingRequestDto } from './dtos/reviewBookingRequestDto';
 import { QueryBookingDto } from './dtos/queryBookingDto';
 import { PaginationQueryDto } from 'src/common/pagination/dto/paginationQueryDto';
-
+import { PaginationResponse } from 'src/common/pagination/interface/paginationResponseInterface';
 
 type BookingFilters = Omit<QueryBookingDto, keyof PaginationQueryDto>;
 
@@ -21,179 +21,226 @@ export class BookingsService {
 
   // RENTER: Create a booking request
 
-async createBooking(
-  bookingDetails: CreateBookingDto,
-  carId: string,
-  renterId: string,
-) {
-  if (bookingDetails.startDate >= bookingDetails.endDate) {
-    throw new BadRequestException(
-      'The booking start date must be earlier than the end date.',
-    );
-  }
+  async createBooking(
+    bookingDetails: CreateBookingDto,
+    carId: string,
+    renterId: string,
+  ) {
+    if (bookingDetails.startDate >= bookingDetails.endDate) {
+      throw new BadRequestException(
+        'The booking start date must be earlier than the end date.',
+      );
+    }
 
-  if (bookingDetails.startDate < new Date()) {
-    throw new BadRequestException(
-      'You cannot book a car for a date or time in the past.',
-    );
-  }
+    if (bookingDetails.startDate < new Date()) {
+      throw new BadRequestException(
+        'You cannot book a car for a date or time in the past.',
+      );
+    }
 
-  const maxRetries = 3;
+    const maxRetries = 3;
 
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      const newlyCreatedBooking = await this.prisma.$transaction(
-        async (tx) => {
-          const car = await tx.car.findFirst({
-            where: {
-              id: carId,
-              deletedAt: null,
-              status: 'APPROVED',
-            },
-            include: {
-              bookings: {
-                where: {
-                  status: {
-                    in: ['PENDING', 'APPROVED', 'IN_PROGRESS'],
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const newlyCreatedBooking = await this.prisma.$transaction(
+          async (tx) => {
+            const car = await tx.car.findFirst({
+              where: {
+                id: carId,
+                deletedAt: null,
+                status: 'APPROVED',
+              },
+              include: {
+                bookings: {
+                  where: {
+                    status: {
+                      in: ['PENDING', 'APPROVED', 'IN_PROGRESS'],
+                    },
                   },
                 },
               },
-            },
-          });
+            });
 
-          if (!car) {
-            throw new NotFoundException('Car not found.');
+            if (!car) {
+              throw new NotFoundException('Car not found.');
+            }
+
+            if (car.ownerId === renterId) {
+              throw new ForbiddenException('You cannot book your own car.');
+            }
+
+            const hasActiveBookings = car.bookings.some((booking) => {
+              return (
+                bookingDetails.startDate < booking.endDate &&
+                bookingDetails.endDate > booking.startDate
+              );
+            });
+
+            if (hasActiveBookings) {
+              throw new ConflictException(
+                'This car is already booked for the selected dates. Please choose a different date range.',
+              );
+            }
+
+            const MS_PER_DAY = 1000 * 60 * 60 * 24;
+
+            const days = Math.ceil(
+              (bookingDetails.endDate.getTime() -
+                bookingDetails.startDate.getTime()) /
+                MS_PER_DAY,
+            );
+
+            const totalPrice = car.price.mul(days);
+
+            return tx.booking.create({
+              data: {
+                startDate: bookingDetails.startDate,
+                endDate: bookingDetails.endDate,
+                carId: car.id,
+                renterId,
+                totalPrice,
+              },
+            });
+          },
+          {
+            isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+          },
+        );
+
+        //emit event that lets the owner that a car has been requsted for a booking
+
+        return {
+          success: true,
+          message: 'Booking Requested Successfully!',
+          data: newlyCreatedBooking,
+        };
+      } catch (error) {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2034'
+        ) {
+          if (attempt < maxRetries) {
+            continue;
           }
 
-          if (car.ownerId === renterId) {
-            throw new ForbiddenException(
-              'You cannot book your own car.',
-            );
-          }
-
-          const hasActiveBookings = car.bookings.some((booking) => {
-            return (
-              bookingDetails.startDate < booking.endDate &&
-              bookingDetails.endDate > booking.startDate
-            );
-          });
-
-          if (hasActiveBookings) {
-            throw new ConflictException(
-              'This car is already booked for the selected dates. Please choose a different date range.',
-            );
-          }
-
-          const MS_PER_DAY = 1000 * 60 * 60 * 24;
-
-          const days = Math.ceil(
-            (bookingDetails.endDate.getTime() -
-              bookingDetails.startDate.getTime()) /
-              MS_PER_DAY,
+          throw new ConflictException(
+            'We could not confirm the car availability due to another booking request. Please try again.',
           );
-
-          const totalPrice = car.price.mul(days);
-
-          return tx.booking.create({
-            data: {
-              startDate: bookingDetails.startDate,
-              endDate: bookingDetails.endDate,
-              carId: car.id,
-              renterId,
-              totalPrice,
-            },
-          });
-        },
-        {
-          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        },
-      );
-
-      //emit event that lets the owner that a car has been requsted for a booking
-
-      return {
-           success: true,
-           message: 'Booking Requested Successfully!',
-           data: newlyCreatedBooking
-      };
-
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2034'
-      ) {
-        if (attempt < maxRetries) {
-          continue;
         }
 
-        throw new ConflictException(
-          'We could not confirm the car availability due to another booking request. Please try again.',
-        );
+        throw error;
       }
-
-      throw error;
     }
   }
-}
-
 
   // RENTER / OWNER: Get a specific booking
   async getBooking(bookingId: string, user: { id: string; role: Role }) {
-  try {
-    const whereCondition: Prisma.BookingWhereInput =
-      user.role === Role.ADMIN
-        ? { id: bookingId }
-        : {
-            id: bookingId,
-            OR: [{ renterId: user.id }, { car: { ownerId: user.id } }],
-          };
+    try {
+      const whereCondition: Prisma.BookingWhereInput =
+        user.role === Role.ADMIN
+          ? { id: bookingId }
+          : {
+              id: bookingId,
+              OR: [{ renterId: user.id }, { car: { ownerId: user.id } }],
+            };
 
-    const booking = await this.prisma.booking.findFirst({
-      where: whereCondition,
-    });
+      const booking = await this.prisma.booking.findFirst({
+        where: whereCondition,
+      });
 
-    if (!booking) {
-      throw new NotFoundException('Booking is not found');
+      if (!booking) {
+        throw new NotFoundException('Booking is not found');
+      }
+
+      return {
+        success: true,
+        message: 'Booking retrieved successfully',
+        data: booking,
+      };
+    } catch (error) {
+      throw error;
     }
-
-    return {
-      success: true,
-      message: 'Booking retrieved successfully',
-      data: booking,
-    };
-  } catch (error) {
-    
-    throw error;
   }
-}
 
   // RENTER / OWNER: Get bookings with filtering and pagination
-  async getBookings(query:BookingFilters,pagination:PaginationQueryDto, user:{id: string, role:Role}) {
+  async getBookings(
+    query: BookingFilters,
+    pagination: PaginationQueryDto,
+    user: { id: string; role: Role },
+  ):Promise<PaginationResponse<Booking>> {
+    const { search, status, dateFrom, dateTo } = query;
 
+    const { limit = 10, page = 1 } = pagination;
 
-    const {search,status} = query
-     
-     const {limit= 10,page=1} = pagination
+    const skip = (page - 1) * limit;
 
-      const skip = (page - 1) * limit;
-
-      const queryCondition: Prisma.BookingWhereInput = {
+    const queryCondition: Prisma.BookingWhereInput = {
       ...(search && {
         OR: [
-          { car:{make: { contains: search, mode: 'insensitive' as const }} },
-          { car:{model: { contains: search, mode: 'insensitive' as const }} },
-          { car:{description: { contains: search, mode: 'insensitive' as const }} },
+          { car: { make: { contains: search, mode: 'insensitive' as const } } },
+          {
+            car: { model: { contains: search, mode: 'insensitive' as const } },
+          },
+          {
+            car: {
+              description: { contains: search, mode: 'insensitive' as const },
+            },
+          },
         ],
       }),
+
       ...(status && {
-          status: status
+        status,
       }),
-      
-      
+
+      ...((dateFrom || dateTo) && {
+        ...(dateTo && {
+          startDate: { lte: dateTo },
+        }),
+        ...(dateFrom && {
+          endDate: { gte: dateFrom },
+        }),
+      }),
     };
 
-    
-      
+     const whereCondition: Prisma.BookingWhereInput = {
+       AND: [
+         queryCondition,
+         {
+           OR: [{ renterId: user.id }, { car: { ownerId: user.id } }],
+         },
+       ],
+     };
+
+     const [bookings, totalItems] = await Promise.all([
+           this.prisma.booking.findMany({
+             where: whereCondition,
+             skip,
+             take: limit,
+             orderBy: {createdAt: 'desc'}
+           }),
+           this.prisma.booking.count({
+             where: whereCondition
+           })
+     ])
+
+     const totalPages = Math.ceil(totalItems / limit);
+
+      return {
+      success: true,
+      message: 'Bookings Retrieved Successfully',
+      data: bookings,
+      metaData: {
+        currentPage: page,
+        itemsPerPage: limit,
+        totalItems,
+        totalPages,
+        hasPreviousPage: page > 1,
+        hasNextPage: page < totalPages,
+      },
+    };
+
+     
 
   }
 
@@ -203,50 +250,48 @@ async createBooking(
 
   // OWNER: Approve or reject a booking request
 
-async reviewBookingRequest(
-  bookingId: string,
-  statusDto: ReviewBookingRequestDto,
-  ownerId: string,
-) {
-  try {
-    const expirationTime = new Date(
-      Date.now() - 48 * 60 * 60 * 1000,
-    );
+  async reviewBookingRequest(
+    bookingId: string,
+    statusDto: ReviewBookingRequestDto,
+    ownerId: string,
+  ) {
+    try {
+      const expirationTime = new Date(Date.now() - 48 * 60 * 60 * 1000);
 
-    const reviewedBooking = await this.prisma.booking.update({
-      where: {
-        id: bookingId,
-        status: 'PENDING',
-        createdAt: {
-          gt: expirationTime,
+      const reviewedBooking = await this.prisma.booking.update({
+        where: {
+          id: bookingId,
+          status: 'PENDING',
+          createdAt: {
+            gt: expirationTime,
+          },
+          car: {
+            ownerId: ownerId,
+          },
         },
-        car: {
-          ownerId: ownerId,
+        data: {
+          status: statusDto.status,
         },
-      },
-      data: {
-        status: statusDto.status,
-      },
-    });
+      });
 
-    return {
-      success: true,
-      message: `Booking ${statusDto.status.toLowerCase()} successfully!`,
-      data: reviewedBooking,
-    };
-  } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === 'P2025'
-    ) {
-      throw new NotFoundException(
-        'Booking not found, already reviewed, or the request has expired.',
-      );
+      return {
+        success: true,
+        message: `Booking ${statusDto.status.toLowerCase()} successfully!`,
+        data: reviewedBooking,
+      };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new NotFoundException(
+          'Booking not found, already reviewed, or the request has expired.',
+        );
+      }
+
+      throw error;
     }
-
-    throw error;
   }
-}
 
   // RENTER: Cancel a PENDING or APPROVED booking
   async cancelBooking() {}
