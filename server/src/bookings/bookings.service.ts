@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateBookingDto } from './dtos/createBookingDto';
-import { Booking, BookingStatus, Prisma, Role } from 'prisma/generated/prisma/client';
+import { Booking, BookingStatus, PaymentStatus, Prisma, Role } from 'prisma/generated/prisma/client';
 import { ReviewBookingRequestDto } from './dtos/reviewBookingRequestDto';
 import { QueryBookingDto } from './dtos/queryBookingDto';
 import { PaginationQueryDto } from 'src/common/pagination/dto/paginationQueryDto';
@@ -294,7 +294,54 @@ export class BookingsService {
   }
 
   // RENTER: Cancel a PENDING or APPROVED booking
-  async cancelBooking() {}
+  async cancelBooking(bookingId: string, renterId: string) {
+    
+    try {
+
+      const cancelledBooking = await this.prisma.booking.update({
+        where:{
+           id: bookingId,
+           renterId: renterId,
+           status: {in: [BookingStatus.PENDING, BookingStatus.APPROVED]},
+           payment:{
+              isNot:{
+                 status: PaymentStatus.COMPLETED
+              }
+           }
+        },
+        data:{
+           status: BookingStatus.CANCELLED
+        },
+        include:{
+           car: true
+        }
+      })
+
+        // TODO: Emit booking.cancelled event to notify the car owner. 
+
+      return {
+         success: true,
+         message: " Booking Cancelled Successfully",
+         data: cancelledBooking
+      }
+
+      
+    } catch (error) {
+     
+       if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new NotFoundException('Booking not found or cannot be cancelled');
+      }
+
+      throw error;
+      
+    }
+
+
+
+  }
 
   // SYSTEM: Handle automatic booking status transitions
   async updateBookingStatus() {}
