@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { CreateBookingDto } from './dtos/createBookingDto';
-import { Booking, BookingStatus, PaymentStatus, Prisma, Role } from 'prisma/generated/prisma/client';
+import { Booking, BookingStatus, CarStatus, PaymentStatus, Prisma, Role } from 'prisma/generated/prisma/client';
 import { ReviewBookingRequestDto } from './dtos/reviewBookingRequestDto';
 import { QueryBookingDto } from './dtos/queryBookingDto';
 import { PaginationQueryDto } from 'src/common/pagination/dto/paginationQueryDto';
@@ -248,102 +248,131 @@ export class BookingsService {
 
   // RENTER: Update booking details
   // If already APPROVED, require owner approval again
-  async updateBooking(
+
+async updateBooking(
   bookingId: string,
   renterId: string,
   updateBookingDetails: UpdateBookingDto,
 ) {
   const { endDate, startDate } = updateBookingDetails;
 
-  const booking = await this.prisma.booking.findUnique({
-    where: {
-      id: bookingId,
-      renterId,
-    },
-    include: {
-      payment: {
-        select: {
-          status: true,
-        },
-      },
-    },
-  });
+  const nonEditableStatuses: BookingStatus[] = [
+    BookingStatus.EXPIRED,
+    BookingStatus.CANCELLED,
+    BookingStatus.COMPLETED,
+    BookingStatus.REJECTED,
+    BookingStatus.IN_PROGRESS,
+  ];
 
-  if (!booking) {
-    throw new NotFoundException('Booking not found');
-  }
-
-  if (['EXPIRED', 'CANCELLED', 'COMPLETED', 'REJECTED', 'IN_PROGRESS'].includes( booking.status,) || booking.payment?.status === PaymentStatus.COMPLETED
-  ) {
-    throw new BadRequestException(
-      'Booking cannot be updated because it is completed, cancelled, expired, rejected, or already paid',
-    );
-  }
-
-  const hasDateChange = Boolean(startDate || endDate);
-  const effectiveStart = startDate ?? booking.startDate;
-  const effectiveEnd = endDate ?? booking.endDate;
-
-  if (hasDateChange) {
-    if (effectiveStart >= effectiveEnd) {
-      throw new BadRequestException(
-        'The booking start date must be earlier than the end date.',
-      );
-    }
-
-    if (startDate && startDate < new Date()) {
-      throw new BadRequestException(
-        'You cannot book a car for a date or time in the past.',
-      );
-    }
-  }
+  const hasDateChange =
+    startDate !== undefined || endDate !== undefined;
 
   const maxRetries = 3;
   const MS_PER_DAY = 1000 * 60 * 60 * 24;
+
+  if (!hasDateChange) {
+    throw new BadRequestException(
+      'At least one booking date must be provided.',
+    );
+  }
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       const updatedBooking = await this.prisma.$transaction(
         async (tx) => {
-          let totalPrice: Prisma.Decimal | undefined;
-
-          if (hasDateChange) {
-            const conflictingBooking = await tx.booking.findFirst({
-              where: {
-                id: { not: bookingId },
-                carId: booking.carId,
-                status: { in: ['PENDING', 'APPROVED', 'IN_PROGRESS'] },
-                startDate: { lt: effectiveEnd },
-                endDate: { gt: effectiveStart },
+          const booking = await tx.booking.findUnique({
+            where: {
+              id: bookingId,
+              renterId,
+            },
+            include: {
+              payment: {
+                select: {
+                  status: true,
+                },
               },
-            });
+            },
+          });
 
-            if (conflictingBooking) {
-              throw new ConflictException(
-                'Selected dates overlap with an existing booking',
-              );
-            }
+          if (!booking) {
+            throw new NotFoundException('Booking not found');
+          }
 
-            const car = await tx.car.findFirst({
-              where: {
-                id: booking.carId,
-                deletedAt: null,
-                status: 'APPROVED',
-              },
-              select: {
-                price: true,
-              },
-            });
-
-            if (!car) {
-              throw new NotFoundException('Car not found.');
-            }
-
-            const days = Math.ceil(
-              (effectiveEnd.getTime() - effectiveStart.getTime()) / MS_PER_DAY,
+          if (
+            nonEditableStatuses.includes(booking.status) ||
+            booking.payment?.status === PaymentStatus.COMPLETED
+          ) {
+            throw new BadRequestException(
+              'This booking can no longer be updated.',
             );
+          }
 
-            totalPrice = car.price.mul(days);
+          const effectiveStart = startDate ?? booking.startDate;
+          const effectiveEnd = endDate ?? booking.endDate;
+
+          if (effectiveStart >= effectiveEnd) {
+            throw new BadRequestException(
+              'The booking start date must be earlier than the end date.',
+            );
+          }
+
+          if (effectiveStart < new Date()) {
+            throw new BadRequestException(
+              'You cannot book a car for a date or time in the past.',
+            );
+          }
+
+          const conflictingBooking = await tx.booking.findFirst({
+            where: {
+              id: { not: bookingId },
+              carId: booking.carId,
+              status: {
+                in: [
+                  BookingStatus.PENDING,
+                  BookingStatus.APPROVED,
+                  BookingStatus.IN_PROGRESS,
+                ],
+              },
+              startDate: { lt: effectiveEnd },
+              endDate: { gt: effectiveStart },
+            },
+          });
+
+          if (conflictingBooking) {
+            throw new ConflictException(
+              'Selected dates overlap with an existing booking.',
+            );
+          }
+
+          const car = await tx.car.findFirst({
+            where: {
+              id: booking.carId,
+              deletedAt: null,
+              status: CarStatus.APPROVED,
+            },
+            select: {
+              price: true,
+            },
+          });
+
+          if (!car) {
+            throw new NotFoundException('Car not found.');
+          }
+
+          const days = Math.ceil(
+            (effectiveEnd.getTime() - effectiveStart.getTime()) /
+              MS_PER_DAY,
+          );
+
+          const totalPrice = car.price.mul(days);
+
+          // Delete existing unpaid payment, if one exists.
+          if (booking.payment) {
+            await tx.payment.delete({
+              where: {
+                bookingId: booking.id,
+              },
+            });
           }
 
           return await tx.booking.update({
@@ -353,10 +382,9 @@ export class BookingsService {
             data: {
               ...(startDate !== undefined && { startDate }),
               ...(endDate !== undefined && { endDate }),
-              ...(hasDateChange && {
-                status: BookingStatus.PENDING,
-                totalPrice,
-              }),
+              status: BookingStatus.PENDING,
+              totalPrice,
+              paymentDeadline: null,
             },
           });
         },
@@ -367,7 +395,7 @@ export class BookingsService {
 
       return {
         success: true,
-        message: 'Booking updated Successfully!',
+        message: 'Booking updated successfully!',
         data: updatedBooking,
       };
     } catch (error) {
