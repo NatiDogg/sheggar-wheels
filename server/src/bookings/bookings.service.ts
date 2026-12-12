@@ -12,6 +12,8 @@ import { ReviewBookingRequestDto } from './dtos/reviewBookingRequestDto';
 import { QueryBookingDto } from './dtos/queryBookingDto';
 import { PaginationQueryDto } from 'src/common/pagination/dto/paginationQueryDto';
 import { PaginationResponse } from 'src/common/pagination/interface/paginationResponseInterface';
+import { UpdateBookingDto } from './dtos/updateBookingDto';
+
 
 type BookingFilters = Omit<QueryBookingDto, keyof PaginationQueryDto>;
 
@@ -246,10 +248,152 @@ export class BookingsService {
 
   // RENTER: Update booking details
   // If already APPROVED, require owner approval again
-  async updateBooking() {}
+  async updateBooking(
+  bookingId: string,
+  renterId: string,
+  updateBookingDetails: UpdateBookingDto,
+) {
+  const { endDate, startDate } = updateBookingDetails;
+
+  const booking = await this.prisma.booking.findUnique({
+    where: {
+      id: bookingId,
+      renterId,
+    },
+    include: {
+      payment: {
+        select: {
+          status: true,
+        },
+      },
+    },
+  });
+
+  if (!booking) {
+    throw new NotFoundException('Booking not found');
+  }
+
+  if (['EXPIRED', 'CANCELLED', 'COMPLETED', 'REJECTED', 'IN_PROGRESS'].includes( booking.status,) || booking.payment?.status === PaymentStatus.COMPLETED
+  ) {
+    throw new BadRequestException(
+      'Booking cannot be updated because it is completed, cancelled, expired, rejected, or already paid',
+    );
+  }
+
+  const hasDateChange = Boolean(startDate || endDate);
+  const effectiveStart = startDate ?? booking.startDate;
+  const effectiveEnd = endDate ?? booking.endDate;
+
+  if (hasDateChange) {
+    if (effectiveStart >= effectiveEnd) {
+      throw new BadRequestException(
+        'The booking start date must be earlier than the end date.',
+      );
+    }
+
+    if (startDate && startDate < new Date()) {
+      throw new BadRequestException(
+        'You cannot book a car for a date or time in the past.',
+      );
+    }
+  }
+
+  const maxRetries = 3;
+  const MS_PER_DAY = 1000 * 60 * 60 * 24;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const updatedBooking = await this.prisma.$transaction(
+        async (tx) => {
+          let totalPrice: Prisma.Decimal | undefined;
+
+          if (hasDateChange) {
+            const conflictingBooking = await tx.booking.findFirst({
+              where: {
+                id: { not: bookingId },
+                carId: booking.carId,
+                status: { in: ['PENDING', 'APPROVED', 'IN_PROGRESS'] },
+                startDate: { lt: effectiveEnd },
+                endDate: { gt: effectiveStart },
+              },
+            });
+
+            if (conflictingBooking) {
+              throw new ConflictException(
+                'Selected dates overlap with an existing booking',
+              );
+            }
+
+            const car = await tx.car.findFirst({
+              where: {
+                id: booking.carId,
+                deletedAt: null,
+                status: 'APPROVED',
+              },
+              select: {
+                price: true,
+              },
+            });
+
+            if (!car) {
+              throw new NotFoundException('Car not found.');
+            }
+
+            const days = Math.ceil(
+              (effectiveEnd.getTime() - effectiveStart.getTime()) / MS_PER_DAY,
+            );
+
+            totalPrice = car.price.mul(days);
+          }
+
+          return await tx.booking.update({
+            where: {
+              id: booking.id,
+            },
+            data: {
+              ...(startDate !== undefined && { startDate }),
+              ...(endDate !== undefined && { endDate }),
+              ...(hasDateChange && {
+                status: BookingStatus.PENDING,
+                totalPrice,
+              }),
+            },
+          });
+        },
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        },
+      );
+
+      return {
+        success: true,
+        message: 'Booking updated Successfully!',
+        data: updatedBooking,
+      };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2034'
+      ) {
+        if (attempt < maxRetries) {
+          continue;
+        }
+
+        throw new ConflictException(
+          'We could not confirm the car availability due to another booking request. Please try again.',
+        );
+      }
+
+      throw error;
+    }
+  }
+}
+
+  
+  
+  
 
   // OWNER: Approve or reject a booking request
-
   async reviewBookingRequest(
     bookingId: string,
     statusDto: ReviewBookingRequestDto,
@@ -346,3 +490,8 @@ export class BookingsService {
   // SYSTEM: Handle automatic booking status transitions
   async updateBookingStatus() {}
 }
+
+
+
+
+//the system must expire pending booking requests after 24 or 48 hours
