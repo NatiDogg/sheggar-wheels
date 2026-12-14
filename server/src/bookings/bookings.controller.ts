@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { BookingsService } from './bookings.service';
 import { JwtAuthGuard } from 'src/auth/guards/jwtAuthGuard';
 import { RolesGuard } from 'src/auth/guards/rolesGuard';
@@ -8,8 +8,11 @@ import { CreateBookingDto } from './dtos/createBookingDto';
 import { CurrentUser } from 'src/auth/decorators/currentUserDecorator';
 import { User } from 'prisma/generated/prisma/client';
 import { QueryBookingDto } from './dtos/queryBookingDto';
+import { UpdateBookingDto } from './dtos/updateBookingDto';
+import { ReviewBookingRequestDto } from './dtos/reviewBookingRequestDto';
 
 @Controller('bookings')
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class BookingsController {
 
        constructor(private readonly bookingService:BookingsService){}
@@ -17,22 +20,21 @@ export class BookingsController {
 
 
        @Roles(Role.USER)
-       @UseGuards(JwtAuthGuard, RolesGuard)
        @Post('create/:id')
        async createBookingHandler(@Param('id', ParseUUIDPipe) carId: string,@Body() bookingDetails:CreateBookingDto, @CurrentUser() user: Omit<User, 'password'>){
           return await this.bookingService.createBooking(bookingDetails, carId, user.id )
        }
 
-       @Get(':id')
+       
        @Roles(Role.USER, Role.ADMIN)
-       @UseGuards(JwtAuthGuard,RolesGuard)
-       async getBookingHandler(@Param('id') id: string, @CurrentUser() user:Omit<User, 'password'>){
+       @Get(':id')
+       async getBookingHandler(@Param('id',ParseUUIDPipe) id: string, @CurrentUser() user:Omit<User, 'password'>){
          return await this.bookingService.getBooking(id, {id: user.id, role: user.role})
        }
 
-       @Get()
+  
        @Roles(Role.USER)
-       @UseGuards(JwtAuthGuard,RolesGuard)
+       @Get()
        async getBookingsHandler(@Query() queries:QueryBookingDto, @CurrentUser() user: Omit<User, 'password'>){
 
               const {page,limit, ...query} = queries
@@ -40,6 +42,26 @@ export class BookingsController {
            return await this.bookingService.getBookings(query, {page,limit}, {id:user.id, role: user.role});
               
        }
+
+       @Roles(Role.USER)
+       @Patch(':id')
+       async updateBookingHandler(@Param('id', ParseUUIDPipe) bookingId:string, @Body() updateDetails:UpdateBookingDto, @CurrentUser() user:Omit<User, 'password'>){
+
+           return await this.bookingService.updateBooking(bookingId, user.id, updateDetails);
+       }
+
+       @Roles(Role.USER)
+       @Patch('status/:id')
+       async reviewBookingRequestHandler(@Param('id',ParseUUIDPipe) bookingId: string, @Body() updateStatusDetails:ReviewBookingRequestDto, @CurrentUser() user: Omit<User, 'password'> ){
+              
+             return await this.bookingService.reviewBookingRequest(bookingId,updateStatusDetails,user.id)
+       }
+
+        @Roles(Role.USER)
+        @Patch('cancel/:id')
+        async cancelBookingHandler(@Param('id',ParseUUIDPipe) bookingId: string, @CurrentUser() user: Omit<User, 'password'>){
+             return await this.bookingService.cancelBooking(bookingId, user.id) 
+        }
 
 
        
