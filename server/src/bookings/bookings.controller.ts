@@ -1,4 +1,4 @@
-import { Body, Controller, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { BookingsService } from './bookings.service';
 import { JwtAuthGuard } from 'src/auth/guards/jwtAuthGuard';
 import { RolesGuard } from 'src/auth/guards/rolesGuard';
@@ -15,11 +15,18 @@ export class BookingsController {
 
 
 
-         @Roles(Role.USER)
+       @Roles(Role.USER)
        @UseGuards(JwtAuthGuard, RolesGuard)
        @Post('create/:id')
        async createBookingHandler(@Param('id', ParseUUIDPipe) carId: string,@Body() bookingDetails:CreateBookingDto, @CurrentUser() user: Omit<User, 'password'>){
           return await this.bookingService.createBooking(bookingDetails, carId, user.id )
+       }
+
+       @Get(':id')
+       @Roles(Role.USER, Role.ADMIN)
+       @UseGuards(JwtAuthGuard)
+       async getBookingHandler(@Param('id') id: string, @CurrentUser() user:Omit<User, 'password'>){
+         return await this.bookingService.getBooking(id, {id: user.id, role: user.role})
        }
 
        
