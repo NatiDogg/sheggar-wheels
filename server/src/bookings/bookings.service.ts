@@ -431,6 +431,10 @@ async updateBooking(
     try {
       const expirationTime = new Date(Date.now() - 48 * 60 * 60 * 1000);
 
+      const isApproved = statusDto.status === 'APPROVED'
+      const paymentDeadline = isApproved
+        ? new Date(Date.now() + 24 * 60 * 60 * 1000)
+        : undefined;
       const reviewedBooking = await this.prisma.booking.update({
         where: {
           id: bookingId,
@@ -444,6 +448,8 @@ async updateBooking(
         },
         data: {
           status: statusDto.status,
+          ...(isApproved && {paymentDeadline})
+        
         },
       });
 
@@ -516,8 +522,19 @@ async updateBooking(
 
   }
 
-  // SYSTEM: Handle automatic booking status transitions
-  async updateBookingStatus() {}
+  // SYSTEM: PENDING → EXPIRED
+  async expireUnreviewedBookings() {
+
+  }
+
+  // SYSTEM: APPROVED → EXPIRED
+  async expireUnpaidBookings(){
+
+  }
+    // SYSTEM: IN_PROGRESS → COMPLETED
+  async completeFinishedBookings(){
+     
+  }
 }
 
 
