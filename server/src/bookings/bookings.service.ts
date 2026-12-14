@@ -383,6 +383,7 @@ async updateBooking(
               ...(startDate !== undefined && { startDate }),
               ...(endDate !== undefined && { endDate }),
               status: BookingStatus.PENDING,
+              requestedAt: new Date(),
               totalPrice,
               paymentDeadline: null,
             },
@@ -434,7 +435,7 @@ async updateBooking(
         where: {
           id: bookingId,
           status: 'PENDING',
-          createdAt: {
+          requestedAt: {
             gt: expirationTime,
           },
           car: {
