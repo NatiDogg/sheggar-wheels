@@ -11,7 +11,8 @@ import { APP_GUARD } from '@nestjs/core';
 import { UserModule } from './user/user.module';
 import { EventsModule } from './events/events.module';
 import { CarsModule } from './cars/cars.module';
-import { FileUploadModule } from './file-upload/file-upload.module';
+import { ScheduleModule } from '@nestjs/schedule';
+
 import { BookingsModule } from './bookings/bookings.module';
 @Module({
   imports: [
@@ -23,7 +24,8 @@ import { BookingsModule } from './bookings/bookings.module';
     ThrottlerModule.forRoot({
       throttlers: [{ttl: 60000, limit: 50}]
     }),
-    PrismaModule, AuthModule, AuthCommonModule, UserModule, EventsModule, CarsModule, FileUploadModule, BookingsModule],
+    ScheduleModule.forRoot(),
+    PrismaModule, AuthModule, AuthCommonModule, UserModule, EventsModule, CarsModule,  BookingsModule],
   controllers: [AppController],
   providers: [AppService, {
      provide: APP_GUARD,
