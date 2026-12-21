@@ -19,4 +19,13 @@ export class BookingSchedulerService{
         }
 
      }
+      @Cron(CronExpression.EVERY_HOUR)
+      async completeFinishedBookings(){
+         this.logger.log('Checking for in progress bookings with rental date passed to compelete...');
+         try {
+            await this.bookingsService.completeFinishedBookings()
+         } catch (error) {
+             this.logger.error('Failed to complete in progress bookings', error);
+         }
+      }
 }
