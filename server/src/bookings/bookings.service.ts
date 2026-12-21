@@ -571,6 +571,22 @@ async updateBooking(
     // SYSTEM: IN_PROGRESS → COMPLETED
   async completeFinishedBookings(){
      
+     const completedBookings = await this.prisma.booking.updateMany({
+        where:{
+           status: BookingStatus.IN_PROGRESS,
+           endDate:{
+            lt: new Date()
+           }
+
+        },
+        data:{
+           status: BookingStatus.COMPLETED
+        }
+     })
+
+      console.log(`${completedBookings.count} in progress bookings completed.`);
+
+      
   }
 }
 
