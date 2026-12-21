@@ -526,7 +526,7 @@ async updateBooking(
   async expireUnreviewedBookings() {
   const expirationTime = new Date(Date.now() - 48 * 60 * 60 * 1000);
 
-  const expiredBookings = await this.prisma.booking.updateMany({
+  const expiredBookings = await this.prisma.booking.updateManyAndReturn({
     where: {
       status: BookingStatus.PENDING,
       requestedAt: {
@@ -536,9 +536,32 @@ async updateBooking(
     data: {
       status: BookingStatus.EXPIRED,
     },
+    select:{
+       id: true,
+       startDate: true,
+       endDate: true,
+       renterId: true,
+       renter:{
+         select:{ email: true}
+       }
+
+    }
   });
 
-  console.log(`${expiredBookings.count} unreviewed bookings expired.`);
+  for(const booking of expiredBookings){
+     //emit the event 
+     {/*this.eventEmitter.emit(
+      'booking.expired',
+      {
+        bookingId: booking.id,
+        renterId: booking.renterId,
+      },
+    );*/}
+  }
+
+    console.log(`${expiredBookings.length} unreviewed bookings expired.`);
+
+ 
 }
 
   // SYSTEM: APPROVED → EXPIRED
