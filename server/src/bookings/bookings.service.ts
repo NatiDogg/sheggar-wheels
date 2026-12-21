@@ -524,14 +524,49 @@ async updateBooking(
 
   // SYSTEM: PENDING → EXPIRED
   async expireUnreviewedBookings() {
-    
-     
+  const expirationTime = new Date(Date.now() - 48 * 60 * 60 * 1000);
 
+  const expiredBookings = await this.prisma.booking.updateManyAndReturn({
+    where: {
+      status: BookingStatus.PENDING,
+      requestedAt: {
+        lte: expirationTime,
+      },
+    },
+    data: {
+      status: BookingStatus.EXPIRED,
+    },
+    select:{
+       id: true,
+       startDate: true,
+       endDate: true,
+       renterId: true,
+       renter:{
+         select:{ email: true}
+       }
+
+    }
+  });
+
+  for(const booking of expiredBookings){
+     //emit the event 
+     {/*this.eventEmitter.emit(
+      'booking.expired',
+      {
+        bookingId: booking.id,
+        renterId: booking.renterId,
+      },
+    );*/}
   }
+
+    console.log(`${expiredBookings.length} unreviewed bookings expired.`);
+
+ 
+}
 
   // SYSTEM: APPROVED → EXPIRED
   async expireUnpaidBookings(){
-
+    
   }
     // SYSTEM: IN_PROGRESS → COMPLETED
   async completeFinishedBookings(){
