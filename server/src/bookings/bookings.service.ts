@@ -524,14 +524,26 @@ async updateBooking(
 
   // SYSTEM: PENDING → EXPIRED
   async expireUnreviewedBookings() {
-    
-     
+  const expirationTime = new Date(Date.now() - 48 * 60 * 60 * 1000);
 
-  }
+  const expiredBookings = await this.prisma.booking.updateMany({
+    where: {
+      status: BookingStatus.PENDING,
+      requestedAt: {
+        lte: expirationTime,
+      },
+    },
+    data: {
+      status: BookingStatus.EXPIRED,
+    },
+  });
+
+  console.log(`${expiredBookings.count} unreviewed bookings expired.`);
+}
 
   // SYSTEM: APPROVED → EXPIRED
   async expireUnpaidBookings(){
-
+    
   }
     // SYSTEM: IN_PROGRESS → COMPLETED
   async completeFinishedBookings(){
