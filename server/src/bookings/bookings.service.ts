@@ -424,6 +424,8 @@ async updateBooking(
 
   // OWNER: Approve or reject a booking request
   async reviewBookingRequest(bookingId: string,statusDto: ReviewBookingRequestDto,ownerId: string) {
+
+    //i give renters up to 24 hours to pay, without allowing their payment deadline to go beyond 2 hours before their rental starts
   try {
     const now = new Date();
 
@@ -617,15 +619,43 @@ async updateBooking(
 }
 
   // SYSTEM: APPROVED → EXPIRED
-  async expireUnpaidBookings(){
-    //renter requests booking
-    //owner approves and payment deadline of 24 hr started
+  async expireUnpaidBookings() {
+  const expiredBookings = await this.prisma.booking.updateManyAndReturn({
+    where: {
+      status: BookingStatus.APPROVED,
+      paymentDeadline: {
+        lte: new Date(),
+      },
+      OR: [
+        {
+          payment: null,
+        },
+        {
+          payment: {
+            status: {
+              not: PaymentStatus.COMPLETED,
+            },
+          },
+        },
+      ],
+    },
+    data: {
+      status: BookingStatus.EXPIRED,
+    },
+  });
 
-
-     
-
-
+  //notify renters that their booking has expired cause they didnt pay on time
+  {
+    /*
+      for(const booking of expiredBookings ){
+         
+       }
+     */
   }
+  console.log(
+    `${expiredBookings.length} unpaid bookings expired.`,
+  );
+}
     // SYSTEM: IN_PROGRESS → COMPLETED
   async completeFinishedBookings(){
      
