@@ -15,17 +15,27 @@ export class BookingSchedulerService{
         try {
             await this.bookingsService.expireUnreviewedBookings()
         } catch (error) {
-             this.logger.error('Failed to expire unreviewed bookings', error);
+             this.logger.error('Failed to expire unreviewed bookings', error instanceof Error ? error.stack : String(error));
         }
 
      }
       @Cron(CronExpression.EVERY_HOUR)
       async completeFinishedBookings(){
-         this.logger.log('Checking for in progress bookings with rental date passed to compelete...');
+      this.logger.log('Checking for bookings ready for completion...');
          try {
             await this.bookingsService.completeFinishedBookings()
          } catch (error) {
-             this.logger.error('Failed to complete in progress bookings', error);
+             this.logger.error('Failed to complete in progress bookings', error instanceof Error ? error.stack : String(error));
          }
+      }
+      @Cron(CronExpression.EVERY_HOUR)
+      async expireUnpaidBookings(){
+
+          this.logger.log('Checking for approved bookings with expired payment deadlines...');
+          try {
+            await this.bookingsService.expireUnpaidBookings()
+          } catch (error) {
+              this.logger.error('Failed to expire unpaid bookings', error instanceof Error ? error.stack : String(error));
+          }
       }
 }
