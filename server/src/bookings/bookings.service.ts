@@ -423,54 +423,108 @@ async updateBooking(
   
 
   // OWNER: Approve or reject a booking request
-  async reviewBookingRequest(
-    bookingId: string,
-    statusDto: ReviewBookingRequestDto,
-    ownerId: string,
-  ) {
-    try {
-      const expirationTime = new Date(Date.now() - 48 * 60 * 60 * 1000);
+  async reviewBookingRequest(bookingId: string,statusDto: ReviewBookingRequestDto,ownerId: string) {
 
-      const isApproved = statusDto.status === 'APPROVED'
-      const paymentDeadline = isApproved
-        ? new Date(Date.now() + 24 * 60 * 60 * 1000)
-        : undefined;
-      const reviewedBooking = await this.prisma.booking.update({
+    //i give renters up to 24 hours to pay, without allowing their payment deadline to go beyond 2 hours before their rental starts
+  try {
+    const now = new Date();
+
+    const expirationTime = new Date(
+      now.getTime() - 48 * 60 * 60 * 1000,
+    );
+
+    const isApproved = statusDto.status === BookingStatus.APPROVED;
+
+    
+    const booking = await this.prisma.booking.findFirst({
+      where: {
+        id: bookingId,
+        status: BookingStatus.PENDING,
+        requestedAt: {
+          gt: expirationTime,
+        },
+        car: {
+          ownerId,
+        },
+      },
+      select: {
+        id: true,
+        startDate: true,
+      },
+    });
+
+    if (!booking) {
+      throw new NotFoundException(
+        'Booking not found, already reviewed, or the request has expired.',
+      );
+    }
+
+    let paymentDeadline: Date | undefined;
+
+    if (isApproved) {
+      const twentyFourHoursFromNow = new Date(
+        now.getTime() + 24 * 60 * 60 * 1000,
+      );
+
+      const twoHoursBeforeRental = new Date(
+        booking.startDate.getTime() - 2 * 60 * 60 * 1000,
+      );
+
+      paymentDeadline = new Date(
+        Math.min(
+          twentyFourHoursFromNow.getTime(),
+          twoHoursBeforeRental.getTime(),
+        ),
+      );
+
+      // Ensuring there is still time for the renter to pay.
+      if (paymentDeadline <= now) {
+        throw new BadRequestException(
+          'Not enough time for the renter to complete payment before the rental starts.',
+        );
+      }
+    }
+
+    // Update only if the booking is still pending.
+    const updatedBookings =
+      await this.prisma.booking.updateManyAndReturn({
         where: {
           id: bookingId,
-          status: 'PENDING',
+          status: BookingStatus.PENDING,
           requestedAt: {
             gt: expirationTime,
           },
           car: {
-            ownerId: ownerId,
+            ownerId,
           },
         },
         data: {
           status: statusDto.status,
-          ...(isApproved && {paymentDeadline})
-        
+          ...(isApproved && { paymentDeadline }),
         },
       });
 
-      return {
-        success: true,
-        message: `Booking ${statusDto.status.toLowerCase()} successfully!`,
-        data: reviewedBooking,
-      };
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2025'
-      ) {
-        throw new NotFoundException(
-          'Booking not found, already reviewed, or the request has expired.',
-        );
-      }
-
-      throw error;
+    if (updatedBookings.length === 0) {
+      throw new NotFoundException(
+        'Booking has already been reviewed or is no longer available.',
+      );
     }
+
+    return {
+      success: true,
+      message: `Booking ${statusDto.status.toLowerCase()} successfully!`,
+      data: updatedBookings[0],
+    };
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === 'P2025') {
+        throw new NotFoundException('Booking not found.');
+      }
+    }
+
+    throw error;
   }
+}
 
   // RENTER: Cancel a PENDING or APPROVED booking
   async cancelBooking(bookingId: string, renterId: string) {
@@ -565,9 +619,43 @@ async updateBooking(
 }
 
   // SYSTEM: APPROVED → EXPIRED
-  async expireUnpaidBookings(){
-    
+  async expireUnpaidBookings() {
+  const expiredBookings = await this.prisma.booking.updateManyAndReturn({
+    where: {
+      status: BookingStatus.APPROVED,
+      paymentDeadline: {
+        lte: new Date(),
+      },
+      OR: [
+        {
+          payment: null,
+        },
+        {
+          payment: {
+            status: {
+              not: PaymentStatus.COMPLETED,
+            },
+          },
+        },
+      ],
+    },
+    data: {
+      status: BookingStatus.EXPIRED,
+    },
+  });
+
+  //notify renters that their booking has expired cause they didnt pay on time
+  {
+    /*
+      for(const booking of expiredBookings ){
+         
+       }
+     */
   }
+  console.log(
+    `${expiredBookings.length} unpaid bookings expired.`,
+  );
+}
     // SYSTEM: IN_PROGRESS → COMPLETED
   async completeFinishedBookings(){
      
