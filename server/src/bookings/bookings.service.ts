@@ -13,13 +13,14 @@ import { QueryBookingDto } from './dtos/queryBookingDto';
 import { PaginationQueryDto } from 'src/common/pagination/dto/paginationQueryDto';
 import { PaginationResponse } from 'src/common/pagination/interface/paginationResponseInterface';
 import { UpdateBookingDto } from './dtos/updateBookingDto';
+import { BookingEventsService } from 'src/events/bookingEventsService';
 
 
 type BookingFilters = Omit<QueryBookingDto, keyof PaginationQueryDto>;
 
 @Injectable()
 export class BookingsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private readonly bookingEventsService:BookingEventsService) {}
 
   // RENTER: Create a booking request
 
@@ -44,7 +45,7 @@ export class BookingsService {
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
-        const newlyCreatedBooking = await this.prisma.$transaction(
+        const {booking: newlyCreatedBooking, car} = await this.prisma.$transaction(
           async (tx) => {
             const car = await tx.car.findFirst({
               where: {
@@ -53,6 +54,13 @@ export class BookingsService {
                 status: 'APPROVED',
               },
               include: {
+                owner:{
+                   select:{
+                     id: true,
+                     email: true,
+                      name: true
+                   }
+                },
                 bookings: {
                   where: {
                     status: {
@@ -94,7 +102,7 @@ export class BookingsService {
 
             const totalPrice = car.price.mul(days);
 
-            return tx.booking.create({
+            const booking = await tx.booking.create({
               data: {
                 startDate: bookingDetails.startDate,
                 endDate: bookingDetails.endDate,
@@ -102,7 +110,14 @@ export class BookingsService {
                 renterId,
                 totalPrice,
               },
+              include: {
+              renter: {
+                select: { id: true, email: true, name: true },
+              },
+            }
             });
+
+            return {booking, car}
           },
           {
             isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
@@ -110,11 +125,22 @@ export class BookingsService {
         );
 
         //emit event that lets the owner that a car has been requsted for a booking
+        this.bookingEventsService.emitCreatedBookingEvent({
+            bookingId: newlyCreatedBooking.id,
+            car: {id: car.id,title: car.make},
+            startDate: newlyCreatedBooking.startDate,
+            endDate: newlyCreatedBooking.endDate,
+            totalPrice: newlyCreatedBooking.totalPrice.toString(),
+            owner: {id: car.owner.id, email: car.owner.email, name: car.owner.name},
+            status: newlyCreatedBooking.status,
+            renter:{id: newlyCreatedBooking.renter.id, name: newlyCreatedBooking.renter.name, email: newlyCreatedBooking.renter.email}
+        })
 
+        const { renter: _renter, ...bookingResponse } = newlyCreatedBooking;
         return {
           success: true,
           message: 'Booking Requested Successfully!',
-          data: newlyCreatedBooking,
+          data: bookingResponse,
         };
       } catch (error) {
         if (

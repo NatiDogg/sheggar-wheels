@@ -1,0 +1,39 @@
+import { Injectable } from "@nestjs/common";
+import { EventEmitter2 } from "@nestjs/event-emitter";
+import { BookingStatus } from "prisma/generated/prisma/enums";
+
+export interface BookingCreatedEventPayload{
+    bookingId: string;
+    status: BookingStatus;
+    startDate: Date;
+    endDate: Date;
+    totalPrice: string; 
+   
+
+  renter: {
+    id: string;
+    email: string;
+    name: string;
+  };
+
+  owner: {
+    id: string;
+    email: string;
+    name: string;
+  };
+
+  car: {
+    id: string;
+    title: string; 
+  };
+}
+@Injectable()
+export class BookingEventsService{
+
+     constructor(private eventEmitter:EventEmitter2){}
+
+     emitCreatedBookingEvent(bookingDetails: BookingCreatedEventPayload){
+
+        this.eventEmitter.emit('booking.created', bookingDetails)
+     }
+}
