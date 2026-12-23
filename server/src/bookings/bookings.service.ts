@@ -413,6 +413,9 @@ async updateBooking(
               totalPrice,
               paymentDeadline: null,
             },
+            include:{
+               car: {select: {id: true, owner:{ select: {id: true, email: true}}}}
+            }
           });
         },
         {
@@ -420,10 +423,21 @@ async updateBooking(
         },
       );
 
+      //emit booking updated event for the owner to approve or reject
+      this.bookingEventsService.emitUpdatedBookingEvent({
+        bookingId: updatedBooking.id,
+        renterId: updatedBooking.renterId,
+        car: updatedBooking.car,
+        startDate: updatedBooking.startDate,
+        endDate: updatedBooking.endDate,
+        totalPrice: updatedBooking.totalPrice.toString(),
+      });
+       const { car, ...bookingResponse } = updatedBooking;
+
       return {
         success: true,
         message: 'Booking updated successfully!',
-        data: updatedBooking,
+        data:  bookingResponse
       };
     } catch (error) {
       if (

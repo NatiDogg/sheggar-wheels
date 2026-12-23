@@ -27,6 +27,14 @@ export interface BookingCreatedEventPayload{
     title: string; 
   };
 }
+export interface BookingUpdatedEventPayload {
+  bookingId: string;
+  renterId: string;
+  car: {id:string, owner: {id: string, email: string}};
+  startDate: Date;
+  endDate: Date;
+  totalPrice: string;
+}
 @Injectable()
 export class BookingEventsService{
 
@@ -35,5 +43,10 @@ export class BookingEventsService{
      emitCreatedBookingEvent(bookingDetails: BookingCreatedEventPayload){
 
         this.eventEmitter.emit('booking.created', bookingDetails)
+     }
+
+     emitUpdatedBookingEvent(bookingDetails: any){
+
+       this.eventEmitter.emit('booking.updated', bookingDetails)
      }
 }
