@@ -420,6 +420,9 @@ async updateBooking(
         },
       );
 
+      //emit booking updated event for the owner to approve or reject
+      this.bookingEventsService.emitUpdatedBookingEvent({})
+
       return {
         success: true,
         message: 'Booking updated successfully!',

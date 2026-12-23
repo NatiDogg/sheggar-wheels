@@ -5,6 +5,7 @@ import { UserEventsListener } from './listeners/userEventsListener';
 import { CarEventsService } from './carEventsService';
 import { CarEventsListener } from './listeners/carEventsListener';
 import { BookingEventsService } from './bookingEventsService';
+import { BookingEventsListener } from './listeners/bookingEventsListener';
 @Module({
    imports: [
       EventEmitterModule.forRoot({
@@ -14,7 +15,7 @@ import { BookingEventsService } from './bookingEventsService';
          verboseMemoryLeak: true
       })
    ],
-   providers: [UserEventsService, UserEventsListener,CarEventsService,CarEventsListener,BookingEventsService],
+   providers: [UserEventsService, UserEventsListener,CarEventsService,CarEventsListener,BookingEventsService,BookingEventsListener],
    exports: [UserEventsService,CarEventsService,BookingEventsService]
 
 })
