@@ -45,7 +45,7 @@ export class BookingEventsService{
         this.eventEmitter.emit('booking.created', bookingDetails)
      }
 
-     emitUpdatedBookingEvent(bookingDetails: any){
+     emitUpdatedBookingEvent(bookingDetails: BookingUpdatedEventPayload){
 
        this.eventEmitter.emit('booking.updated', bookingDetails)
      }
