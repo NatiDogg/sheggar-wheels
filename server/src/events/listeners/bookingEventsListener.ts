@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import type { BookingCreatedEventPayload } from '../bookingEventsService';
+import type { BookingCreatedEventPayload, BookingUpdatedEventPayload } from '../bookingEventsService';
 
 @Injectable()
 export class BookingEventsListener {
@@ -16,5 +16,17 @@ export class BookingEventsListener {
         error instanceof Error ? error.stack : String(error),
       );
     }
+  }
+
+  @OnEvent('booking.updated',{async: true})
+  async handleUpdatedBookingEvent(bookingDetails:BookingUpdatedEventPayload){
+     try {
+       // send emails to owner using bookingDetails
+     } catch (error) {
+      this.logger.error(
+        `Failed to process booking.updated notification for booking ${bookingDetails.bookingId} (car ${bookingDetails.car.id})`,
+        error instanceof Error ? error.stack : String(error),
+      );
+     }
   }
 }
