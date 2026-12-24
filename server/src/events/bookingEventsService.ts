@@ -49,4 +49,7 @@ export class BookingEventsService{
 
        this.eventEmitter.emit('booking.updated', bookingDetails)
      }
+     emitBookingReviewDecision(bookingDetails: any){
+
+     }
 }
