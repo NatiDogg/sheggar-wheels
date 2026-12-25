@@ -38,4 +38,15 @@ export class BookingSchedulerService{
               this.logger.error('Failed to expire unpaid bookings', error instanceof Error ? error.stack : String(error));
           }
       }
+      
+      @Cron(CronExpression.EVERY_HOUR)
+      async startPaidBookings(){
+          this.logger.log('Checking for paid bookings ready to start...');
+          try {
+            const count = await this.bookingsService.startPaidBookings();
+            this.logger.log(`${count} approved bookings moved to IN_PROGRESS.`);
+          } catch (error) {
+             this.logger.error('Failed to start paid bookings', error instanceof Error ? error.stack : String(error));
+          }
+      }
 }
