@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import type { BookingCreatedEventPayload, BookingUpdatedEventPayload } from '../bookingEventsService';
+import type { BookingCreatedEventPayload, BookingReviewDecisionPayload, BookingUpdatedEventPayload } from '../bookingEventsService';
+import e from 'express';
 
 @Injectable()
 export class BookingEventsListener {
@@ -28,5 +29,24 @@ export class BookingEventsListener {
         error instanceof Error ? error.stack : String(error),
       );
      }
+  }
+
+  @OnEvent('booking.reviewed',{async: true})
+  async handleBookingReviewDecision(bookingDetails:BookingReviewDecisionPayload){
+    {/* const paymentUrl =
+  `${frontendBaseUrl}/bookings/${booking.id}/pay`;*/}
+      try {
+        if(bookingDetails.isApproved){
+          // Email the renter paymentUrl and booking.paymentDeadline.
+        }
+        else{
+           // Email renter that the request was rejected.
+        }
+      } catch (error) {
+         this.logger.error(
+        `Failed to notify renter for booking ${bookingDetails.id}`,
+         error instanceof Error ? error.stack : String(error),
+         );
+      }
   }
 }

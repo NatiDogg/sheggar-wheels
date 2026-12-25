@@ -490,6 +490,10 @@ async updateBooking(
       select: {
         id: true,
         startDate: true,
+        car:{select:{id: true, make: true, carImg: true}},
+        renter:{
+           select:{id: true,email: true}
+        }
       },
     });
 
@@ -541,6 +545,7 @@ async updateBooking(
         data: {
           status: statusDto.status,
           ...(isApproved && { paymentDeadline }),
+          updatedAt: new Date()
         },
       });
 
@@ -550,6 +555,22 @@ async updateBooking(
       );
     }
 
+    //emit approval or rejection event of the booking to the renter
+    this.bookingEventsService.emitBookingReviewDecision({
+        id: booking.id,
+        car: {id: booking.car.id, make: booking.car.make,carImg: booking.car.carImg},
+        startDate:updatedBookings[0].startDate,
+        endDate: updatedBookings[0].endDate,
+       isApproved,
+        paymentDeadline: updatedBookings[0].paymentDeadline,
+        renter: {id: booking.renter.id, email: booking.renter.email},
+        updatedAt: updatedBookings[0].updatedAt,
+        status: updatedBookings[0].status,
+        totalPrice: updatedBookings[0].totalPrice.toString()
+
+
+        
+    })
     return {
       success: true,
       message: `Booking ${statusDto.status.toLowerCase()} successfully!`,
