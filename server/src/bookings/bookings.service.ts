@@ -737,6 +737,28 @@ async updateBooking(
 
       
   }
+
+    // SYSTEM: APPROVED → IN_PROGRESS
+  async startPaidBookings(){
+     const now = new Date();
+      const startedBookings = await this.prisma.booking.updateMany({
+         where:{
+            status: BookingStatus.APPROVED,
+            startDate: {lte: now},
+            payment:{
+               is:{
+                 status: PaymentStatus.COMPLETED
+               }
+            }
+
+         },
+         data:{
+           status: BookingStatus.IN_PROGRESS
+         }
+      })
+
+         return startedBookings.count;
+  }
 }
 
 
