@@ -607,16 +607,38 @@ async updateBooking(
            status: BookingStatus.CANCELLED
         },
         include:{
-           car: true
+           car: {
+               select:{
+                 id: true,
+                 owner:{ select: {email: true}},
+                 carImg: true,
+                 make: true,
+                 model: true,
+                 seatingCapacity: true,
+                 year: true
+               }
+           },
+           renter:{select: {name: true}}
         }
       })
 
         // TODO: Emit booking.cancelled event to notify the car owner. 
 
+        this.bookingEventsService.emitCancelledBookingEvent({
+            startDate: cancelledBooking.startDate,
+            endDate: cancelledBooking.endDate,
+            renter:{name: cancelledBooking.renter.name},
+            car:{carImg: cancelledBooking.car.carImg, ownerEmail: cancelledBooking.car.owner.email},
+            status: cancelledBooking.status,
+            totalPrice: cancelledBooking.totalPrice.toString()
+
+        });
+
+        const {renter,...bookingResponse} = cancelledBooking
       return {
          success: true,
          message: " Booking Cancelled Successfully",
-         data: cancelledBooking
+         data: bookingResponse
       }
 
       

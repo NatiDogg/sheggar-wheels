@@ -47,6 +47,14 @@ export interface BookingReviewDecisionPayload{
     updatedAt: Date;
     isApproved: boolean;
 }
+export interface bookingCancelledEventPayload{
+    startDate: Date;
+    endDate: Date;
+    totalPrice: string;
+    status: BookingStatus;
+    car:{carImg: string, ownerEmail: string}
+    renter:{name:string}
+}
 @Injectable()
 export class BookingEventsService{
 
@@ -63,5 +71,9 @@ export class BookingEventsService{
      }
      emitBookingReviewDecision(bookingDetails: BookingReviewDecisionPayload){
         this.eventEmitter.emit('booking.reviewed',bookingDetails)
+     }
+     emitCancelledBookingEvent(bookingDetails:bookingCancelledEventPayload){
+
+       this.eventEmitter.emit('booking.cancelled', bookingDetails)
      }
 }
