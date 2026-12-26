@@ -14,6 +14,7 @@ import { CarsModule } from './cars/cars.module';
 import { ScheduleModule } from '@nestjs/schedule';
 
 import { BookingsModule } from './bookings/bookings.module';
+import { PaymentsModule } from './payments/payments.module';
 @Module({
   imports: [
 
@@ -25,7 +26,7 @@ import { BookingsModule } from './bookings/bookings.module';
       throttlers: [{ttl: 60000, limit: 50}]
     }),
     ScheduleModule.forRoot(),
-    PrismaModule, AuthModule, AuthCommonModule, UserModule, EventsModule, CarsModule,  BookingsModule],
+    PrismaModule, AuthModule, AuthCommonModule, UserModule, EventsModule, CarsModule,  BookingsModule, PaymentsModule],
   controllers: [AppController],
   providers: [AppService, {
      provide: APP_GUARD,
