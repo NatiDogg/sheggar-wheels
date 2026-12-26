@@ -47,7 +47,7 @@ export interface BookingReviewDecisionPayload{
     updatedAt: Date;
     isApproved: boolean;
 }
-export interface bookingCancelledEventPayload{
+export interface BookingCancelledEventPayload{
     id: string;
     startDate: Date;
     endDate: Date;
@@ -73,7 +73,7 @@ export class BookingEventsService{
      emitBookingReviewDecision(bookingDetails: BookingReviewDecisionPayload){
         this.eventEmitter.emit('booking.reviewed',bookingDetails)
      }
-     emitCancelledBookingEvent(bookingDetails:bookingCancelledEventPayload){
+     emitCancelledBookingEvent(bookingDetails:BookingCancelledEventPayload){
 
        this.eventEmitter.emit('booking.cancelled', bookingDetails)
      }

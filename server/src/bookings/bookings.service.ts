@@ -535,6 +535,7 @@ async updateBooking(
         where: {
           id: bookingId,
           status: BookingStatus.PENDING,
+            startDate: booking.startDate,
           requestedAt: {
             gt: expirationTime,
           },
@@ -768,6 +769,7 @@ async updateBooking(
          where:{
             status: BookingStatus.APPROVED,
             startDate: {lte: now},
+              endDate: { gt: now },
             payment:{
                is:{
                  status: PaymentStatus.COMPLETED
