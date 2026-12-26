@@ -625,6 +625,7 @@ async updateBooking(
         // TODO: Emit booking.cancelled event to notify the car owner. 
 
         this.bookingEventsService.emitCancelledBookingEvent({
+          id: cancelledBooking.id,
             startDate: cancelledBooking.startDate,
             endDate: cancelledBooking.endDate,
             renter:{name: cancelledBooking.renter.name},

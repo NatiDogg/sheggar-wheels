@@ -48,6 +48,7 @@ export interface BookingReviewDecisionPayload{
     isApproved: boolean;
 }
 export interface bookingCancelledEventPayload{
+    id: string;
     startDate: Date;
     endDate: Date;
     totalPrice: string;
