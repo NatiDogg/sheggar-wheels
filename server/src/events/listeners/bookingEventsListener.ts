@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import type { BookingCreatedEventPayload, BookingReviewDecisionPayload, BookingUpdatedEventPayload } from '../bookingEventsService';
+import type { bookingCancelledEventPayload, BookingCreatedEventPayload, BookingReviewDecisionPayload, BookingUpdatedEventPayload } from '../bookingEventsService';
 import e from 'express';
 
 @Injectable()
@@ -48,5 +48,17 @@ export class BookingEventsListener {
          error instanceof Error ? error.stack : String(error),
          );
       }
+  }
+
+  @OnEvent('booking.cancelled',{async: true})
+  async handleCancelledBookingEvent(bookingDetails:bookingCancelledEventPayload){
+     try {
+        // email to owner about this specific booking got cancelled
+     } catch (error) {
+       this.logger.error(
+        `Failed to notify owner for booking cancelled of booking ${bookingDetails.id}`,
+         error instanceof Error ? error.stack : String(error),
+         );
+     }
   }
 }
