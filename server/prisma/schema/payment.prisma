@@ -6,7 +6,8 @@ model Payment {
     status         PaymentStatus @default(PENDING)
     attemptCount    Int          @default(0)
     paymentDate    DateTime?
-    chapaReference String?
+    chapaReference String?       @unique
+    checkoutUrl    String? 
     createdAt      DateTime      @default(now())
 }
 
