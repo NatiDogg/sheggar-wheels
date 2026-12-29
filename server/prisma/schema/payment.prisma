@@ -4,6 +4,7 @@ model Payment {
     bookingId      String        @unique
     amount         Decimal       @db.Decimal(10, 2)
     status         PaymentStatus @default(PENDING)
+    attemptCount    Int          @default(0)
     paymentDate    DateTime?
     chapaReference String?
     createdAt      DateTime      @default(now())
