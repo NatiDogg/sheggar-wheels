@@ -5,7 +5,6 @@ model Booking {
   totalPrice      Decimal       @db.Decimal(10, 2)
   paymentDeadline DateTime?
   status          BookingStatus @default(PENDING)
-
   car             Car           @relation(fields: [carId], references: [id])
   carId           String
 

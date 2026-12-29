@@ -15,7 +15,8 @@ export const envSchema = z.object({
      JWT_EMAIL_VERIFICATION_SECRET_KEY: z.string().min(5),
      CLOUD_NAME: z.string().min(6),
      CLOUD_API_KEY: z.string().min(10),
-     CLOUD_API_SECRET: z.string().min(10)
+     CLOUD_API_SECRET: z.string().min(10),
+     CHAPA_SECRET_KEY: z.string().min(10)
 
 })
 

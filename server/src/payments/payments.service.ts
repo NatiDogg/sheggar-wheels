@@ -1,4 +1,109 @@
-import { Injectable } from '@nestjs/common';
-
+import {
+    BadGatewayException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { BookingStatus, PaymentStatus } from 'prisma/generated/prisma/enums';
+import { PrismaService } from 'src/prisma/prisma.service';
+import { randomBytes } from 'crypto';
+import {env} from '../utils/zodEnvValidator'
 @Injectable()
-export class PaymentsService {}
+export class PaymentsService {
+  private readonly MAX_PAYMENT_ATTEMPTS = 3;
+
+  constructor(private prisma: PrismaService) {}
+
+  async initializePayment(bookingId: string, renterId: string) {
+    const now = new Date();
+
+    const booking = await this.prisma.booking.findFirst({
+      where: {
+        id: bookingId,
+        renterId,
+        status: BookingStatus.APPROVED,
+        paymentDeadline: { gt: now },
+      },
+      include: {
+        payment: true,
+        renter: {select: {name: true, email: true}}
+      },
+    });
+
+    if (!booking) {
+      throw new NotFoundException(
+        'Booking not found, not approved, or the payment deadline has passed.',
+      );
+    }
+
+    if (booking.payment?.status === PaymentStatus.COMPLETED) {
+      throw new ConflictException('This booking has already been paid.');
+    }
+
+    if (
+      booking.payment &&
+      booking.payment.attemptCount >= this.MAX_PAYMENT_ATTEMPTS
+    ) {
+      throw new ConflictException(
+        'You have reached the maximum number of payment attempts.',
+      );
+    }
+
+    if (booking.payment?.checkoutUrl) {
+       return { checkoutUrl: booking.payment.checkoutUrl };
+    }
+
+    const reference = `SW-${randomBytes(8).toString('hex')}`;
+
+    const [firstName, ...rest] = booking.renter.name.trim().split(' ')
+    const body = {
+      amount: booking.totalPrice.mul(100).toNumber(),
+      currency: 'ETB',
+      merchant_reference: reference,
+      customer: {
+        first_name: firstName,
+        last_name: rest.join(' ') || firstName,
+        email: booking.renter.email,
+      },
+      return_url: `${env.FRONTEND_URL}/bookings/${booking.id}`,
+    };
+
+    const response = await fetch(
+      'https://api.chapa.global/v2/payments/hosted',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${env.CHAPA_SECRET_KEY}`,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': reference,
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    const result = await response.json();
+
+    if (!response.ok || result.status !== 'success') {
+      throw new BadGatewayException('Could not start the payment. Please try again.');
+    }
+
+    const checkoutUrl: string = result.data.checkout_url;
+
+    await this.prisma.payment.upsert({
+         where:{bookingId: booking.id},
+         create:{
+                 bookingId: booking.id,
+                 amount: booking.totalPrice,
+                  chapaReference: reference,
+                  checkoutUrl
+         },
+         update:{
+            chapaReference: reference,
+             checkoutUrl,
+         }
+    })
+
+    return { checkoutUrl };
+
+    
+  }
+}
