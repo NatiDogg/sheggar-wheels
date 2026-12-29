@@ -65,7 +65,7 @@ export class PaymentsService {
         last_name: rest.join(' ') || firstName,
         email: booking.renter.email,
       },
-      return_url: `${env.FRONTEND_URL}/bookings/${booking.id}`,
+      return_url: `https://example.com/bookings/${booking.id}`,
     };
 
     const response = await fetch(
@@ -81,7 +81,7 @@ export class PaymentsService {
       },
     );
     const result = await response.json();
-
+    console.log(response.status, result);
     if (!response.ok || result.status !== 'success') {
       throw new BadGatewayException('Could not start the payment. Please try again.');
     }
