@@ -106,4 +106,55 @@ export class PaymentsService {
 
     
   }
+
+  async verifyPayment(bookingId: string, renterId: string) {
+  const booking = await this.prisma.booking.findFirst({
+    where: { id: bookingId, renterId },
+    include: { payment: true },
+  });
+
+  if (!booking) {
+    throw new NotFoundException('Booking not found.');
+  }
+
+  const payment = booking.payment;
+
+  if (!payment?.chapaReference) {
+    throw new NotFoundException('No payment has been started for this booking.');
+  }
+
+  
+  if (payment.status === PaymentStatus.COMPLETED) {
+    return { status: payment.status };
+  }
+
+ 
+  const response = await fetch(
+    `https://api.chapa.global/v2/payments/${payment.chapaReference}/verify`,
+    { headers: { Authorization: `Bearer ${env.CHAPA_SECRET_KEY}` } },
+  );
+  const result = await response.json();
+  console.log(response.status, result);
+
+  if (!response.ok || result.status !== 'success') {
+    throw new BadGatewayException('Could not verify the payment. Please try again.');
+  }
+
+  const isPaid =
+    result.data.status === 'SUCCESS' &&
+    result.data.merchant_reference === payment.chapaReference &&
+    result.data.currency === 'ETB' &&
+    Number(result.data.amount) >= payment.amount.mul(100).toNumber();
+
+  if (!isPaid) {
+    return { status: payment.status }; // still PENDING
+  }
+
+  const updated = await this.prisma.payment.update({
+    where: { id: payment.id },
+    data: { status: PaymentStatus.COMPLETED, paymentDate: new Date() },
+  });
+
+  return { status: updated.status };
+}
 }
