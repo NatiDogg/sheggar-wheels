@@ -12,7 +12,7 @@ import {env} from '../utils/zodEnvValidator'
 export class PaymentsService {
   private readonly MAX_PAYMENT_ATTEMPTS = 3;
 
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService,) {}
 
   async initializePayment(bookingId: string, renterId: string) {
     const now = new Date();
