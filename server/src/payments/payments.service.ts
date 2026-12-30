@@ -144,7 +144,7 @@ export class PaymentsService {
     result.data.status === 'SUCCESS' &&
     result.data.merchant_reference === payment.chapaReference &&
     result.data.currency === 'ETB' &&
-    Number(result.data.amount) === payment.amount.mul(100).toNumber();
+    Number(result.data.amount) >= payment.amount.mul(100).toNumber();
 
   if (!isPaid) {
     return { status: payment.status }; // still PENDING
