@@ -21,4 +21,12 @@ export class PaymentsController {
           return await this.paymentService.initializePayment(bookingId, user.id);
      }
 
+
+     @Roles(Role.USER)
+     @UseGuards(JwtAuthGuard,RolesGuard)
+     @Get('verify/:id')
+     async verifyPaymentHandler(@Param('id', ParseUUIDPipe) bookingId: string, @CurrentUser() user: Omit<User, 'password'>){
+        return await this.paymentService.verifyPayment(bookingId, user.id);
+     }
+
 }

@@ -150,11 +150,11 @@ export class PaymentsService {
     return { status: payment.status }; // still PENDING
   }
 
-  await this.prisma.payment.update({
+  const updated = await this.prisma.payment.update({
     where: { id: payment.id },
     data: { status: PaymentStatus.COMPLETED, paymentDate: new Date() },
   });
 
-  return { status: PaymentStatus.COMPLETED };
+  return { status: updated.status };
 }
 }
