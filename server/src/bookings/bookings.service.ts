@@ -14,13 +14,14 @@ import { PaginationQueryDto } from 'src/common/pagination/dto/paginationQueryDto
 import { PaginationResponse } from 'src/common/pagination/interface/paginationResponseInterface';
 import { UpdateBookingDto } from './dtos/updateBookingDto';
 import { BookingEventsService } from 'src/events/bookingEventsService';
+import { PaymentsService } from 'src/payments/payments.service';
 
 
 type BookingFilters = Omit<QueryBookingDto, keyof PaginationQueryDto>;
 
 @Injectable()
 export class BookingsService {
-  constructor(private prisma: PrismaService, private readonly bookingEventsService:BookingEventsService) {}
+  constructor(private prisma: PrismaService, private readonly bookingEventsService:BookingEventsService, private readonly paymentsService:PaymentsService) {}
 
   // RENTER: Create a booking request
 
@@ -704,24 +705,42 @@ async updateBooking(
 }
 
   // SYSTEM: APPROVED → EXPIRED
-  async expireUnpaidBookings() {
-  const expiredBookings = await this.prisma.booking.updateManyAndReturn({
+ async expireUnpaidBookings() {
+  const now = new Date();
+  const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+  const skipIds: string[] = [];
+
+  // 1. find overdue bookings where a payment was started
+  const toCheck = await this.prisma.booking.findMany({
     where: {
       status: BookingStatus.APPROVED,
-      paymentDeadline: {
-        lte: new Date(),
+      paymentDeadline: { lte: now },
+      payment: {
+        is: { status: PaymentStatus.PENDING, chapaReference: { not: null } },
       },
+    },
+    select: { id: true, renterId: true, paymentDeadline: true },
+  });
+
+  // 2. ask Chapa if they actually paid
+  for (const booking of toCheck) {
+    try {
+      await this.paymentsService.verifyPayment(booking.id, booking.renterId);
+    } catch {
+      // Chapa didn't answer: retry on the next run, for up to 1 hour
+      if (booking.paymentDeadline! > oneHourAgo) skipIds.push(booking.id);
+    }
+  }
+
+  // 3. expire the ones that are still unpaid
+  const expiredBookings = await this.prisma.booking.updateManyAndReturn({
+    where: {
+      id: { notIn: skipIds },
+      status: BookingStatus.APPROVED,
+      paymentDeadline: { lte: now },
       OR: [
-        {
-          payment: null,
-        },
-        {
-          payment: {
-            status: {
-              not: PaymentStatus.COMPLETED,
-            },
-          },
-        },
+        { payment: null },
+        { payment: { status: { not: PaymentStatus.COMPLETED } } },
       ],
     },
     data: {
@@ -729,17 +748,8 @@ async updateBooking(
     },
   });
 
-  //notify renters that their booking has expired cause they didnt pay on time
-  {
-    /*
-      for(const booking of expiredBookings ){
-         
-       }
-     */
-  }
-  console.log(
-    `${expiredBookings.length} unpaid bookings expired.`,
-  );
+  // later: notify renters that their booking expired
+  console.log(`${expiredBookings.length} unpaid bookings expired.`);
 }
     // SYSTEM: IN_PROGRESS → COMPLETED
   async completeFinishedBookings(){

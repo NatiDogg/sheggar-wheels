@@ -12,7 +12,7 @@ import {env} from '../utils/zodEnvValidator'
 export class PaymentsService {
   private readonly MAX_PAYMENT_ATTEMPTS = 3;
 
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService,) {}
 
   async initializePayment(bookingId: string, renterId: string) {
     const now = new Date();
@@ -81,7 +81,7 @@ export class PaymentsService {
       },
     );
     const result = await response.json();
-    console.log(response.status, result);
+  
     if (!response.ok || result.status !== 'success') {
       throw new BadGatewayException('Could not start the payment. Please try again.');
     }
@@ -140,6 +140,7 @@ export class PaymentsService {
     throw new BadGatewayException('Could not verify the payment. Please try again.');
   }
 
+
   const isPaid =
     result.data.status === 'SUCCESS' &&
     result.data.merchant_reference === payment.chapaReference &&
@@ -147,7 +148,35 @@ export class PaymentsService {
     Number(result.data.amount) >= payment.amount.mul(100).toNumber();
 
   if (!isPaid) {
-    return { status: payment.status }; // still PENDING
+    const hasFailed = ['FAILED', 'CANCELLED'].includes(result.data.status);
+
+    if (!hasFailed) {
+      return { status: payment.status }; // still waiting
+    }
+
+    await this.prisma.payment.updateMany({
+      where: { id: payment.id, checkoutUrl: { not: null } },
+      data: { attemptCount: { increment: 1 }, checkoutUrl: null },
+    });
+    const current = await this.prisma.payment.findUniqueOrThrow({
+      where: { id: payment.id },
+    });
+
+    if (current.attemptCount >= this.MAX_PAYMENT_ATTEMPTS) {
+      await this.prisma.$transaction([
+        this.prisma.payment.update({
+          where: { id: payment.id },
+          data: { status: PaymentStatus.FAILED },
+        }),
+        this.prisma.booking.updateMany({
+          where: { id: bookingId, status: BookingStatus.APPROVED },
+          data: { status: BookingStatus.EXPIRED },
+        }),
+      ]);
+
+      return { status: PaymentStatus.FAILED };
+    }
+    return { status: 'FAILED_ATTEMPT' };
   }
 
   const updated = await this.prisma.payment.update({
