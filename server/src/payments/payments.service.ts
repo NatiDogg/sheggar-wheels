@@ -97,6 +97,7 @@ export class PaymentsService {
                   checkoutUrl
          },
          update:{
+          amount: booking.totalPrice,
             chapaReference: reference,
              checkoutUrl,
          }
