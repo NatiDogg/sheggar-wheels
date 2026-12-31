@@ -303,6 +303,24 @@ async updateBooking(
     );
   }
 
+  // if a payment was started, check whether it was paid
+  const existingPayment = await this.prisma.payment.findFirst({
+    where: { bookingId, booking: { renterId }, chapaReference: { not: null } },
+  });
+
+  if (existingPayment) {
+    const { status } = await this.paymentsService.verifyPayment(
+      bookingId,
+      renterId,
+    );
+
+    if (status === PaymentStatus.COMPLETED) {
+      throw new BadRequestException(
+        'This booking is already paid and can no longer be updated.',
+      );
+    }
+  }
+
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       const updatedBooking = await this.prisma.$transaction(
@@ -393,13 +411,12 @@ async updateBooking(
 
           const totalPrice = car.price.mul(days);
 
-          // Delete existing unpaid payment, if one exists.
-          if (booking.payment) {
-            await tx.payment.delete({
-              where: {
-                bookingId: booking.id,
-              },
-            });
+          // keep the row and attempt count, but use the new price and drop the old link
+        if (booking.payment) {
+           await tx.payment.update({
+           where: { bookingId: booking.id },
+           data: { amount: totalPrice, checkoutUrl: null },
+           });
           }
 
           return await tx.booking.update({
@@ -591,6 +608,27 @@ async updateBooking(
 
   // RENTER: Cancel a PENDING or APPROVED booking
   async cancelBooking(bookingId: string, renterId: string) {
+
+    const existingPayment = await this.prisma.payment.findFirst({
+      where: {
+        bookingId,
+        booking: { renterId },
+        chapaReference: { not: null },
+      },
+    });
+
+    if (existingPayment) {
+      const { status } = await this.paymentsService.verifyPayment(
+        bookingId,
+        renterId,
+      );
+
+      if (status === PaymentStatus.COMPLETED) {
+        throw new BadRequestException(
+          'This booking is already paid and cannot be cancelled here.',
+        );
+      }
+    }
     
     try {
 
@@ -637,7 +675,7 @@ async updateBooking(
 
         });
 
-        const {renter,...bookingResponse} = cancelledBooking
+       const { renter, car, ...bookingResponse } = cancelledBooking;
       return {
          success: true,
          message: " Booking Cancelled Successfully",
