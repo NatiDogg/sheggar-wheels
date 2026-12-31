@@ -608,6 +608,27 @@ async updateBooking(
 
   // RENTER: Cancel a PENDING or APPROVED booking
   async cancelBooking(bookingId: string, renterId: string) {
+
+    const existingPayment = await this.prisma.payment.findFirst({
+      where: {
+        bookingId,
+        booking: { renterId },
+        chapaReference: { not: null },
+      },
+    });
+
+    if (existingPayment) {
+      const { status } = await this.paymentsService.verifyPayment(
+        bookingId,
+        renterId,
+      );
+
+      if (status === PaymentStatus.COMPLETED) {
+        throw new BadRequestException(
+          'This booking is already paid and cannot be cancelled here.',
+        );
+      }
+    }
     
     try {
 
@@ -654,7 +675,7 @@ async updateBooking(
 
         });
 
-        const {renter,...bookingResponse} = cancelledBooking
+       const { renter, car, ...bookingResponse } = cancelledBooking;
       return {
          success: true,
          message: " Booking Cancelled Successfully",
