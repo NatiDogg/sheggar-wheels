@@ -16,7 +16,8 @@ export const envSchema = z.object({
      CLOUD_NAME: z.string().min(6),
      CLOUD_API_KEY: z.string().min(10),
      CLOUD_API_SECRET: z.string().min(10),
-     CHAPA_SECRET_KEY: z.string().min(10)
+     CHAPA_SECRET_KEY: z.string().min(10),
+     CHAPA_WEBHOOK_SECRET: z.string().min(32),
 
 })
 

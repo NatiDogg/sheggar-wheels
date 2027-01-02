@@ -6,8 +6,8 @@ import {
 } from '@nestjs/common';
 import { BookingStatus, PaymentStatus } from 'prisma/generated/prisma/enums';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { randomBytes } from 'crypto';
 import {env} from '../utils/zodEnvValidator'
+import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 @Injectable()
 export class PaymentsService {
   private readonly MAX_PAYMENT_ATTEMPTS = 3;
@@ -187,4 +187,13 @@ export class PaymentsService {
 
   return { status: updated.status };
 }
+   private isValidSignature(rawBody: Buffer, signature?: string){
+        if (!signature) return false;
+
+        const expected = createHmac('sha256', env.CHAPA_WEBHOOK_SECRET).update(rawBody).digest('hex')
+        const received = Buffer.from(signature);
+        const correct = Buffer.from(expected);
+
+        return received.length === correct.length && timingSafeEqual(received, correct);
+   }
 }
